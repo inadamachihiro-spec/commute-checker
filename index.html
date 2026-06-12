@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>通勤可否チェッカー</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f5f5f3; --surface: #fff; --border: #e0e0dc; --border2: #c8c8c4;
+  --text: #1a1a18; --text2: #5a5a56; --text3: #9a9a96;
+  --ok: #27500a; --ok-bg: #eaf3de; --ok-bd: #7ab84a;
+  --ng: #791f1f; --ng-bg: #fcebeb; --ng-bd: #e24b4a;
+  --warn: #633806; --warn-bg: #faeeda; --warn-bd: #ef9f27;
+  --info: #0c447c; --info-bg: #e6f1fb; --info-bd: #5ba3e0;
+  --r: 8px;
+}
+body { font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', sans-serif; font-size: 14px; color: var(--text); background: var(--bg); min-height: 100vh; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+
+/* ヘッダー */
+.hd { text-align: center; margin-bottom: 28px; }
+.hd h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+.hd p { font-size: 13px; color: var(--text2); }
+
+/* 検索ボックス */
+.search-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.search-card h2 { font-size: 13px; font-weight: 600; color: var(--text2); margin-bottom: 14px; display: flex; align-items: center; gap: 6px; }
+.input-wrap { position: relative; }
+.station-input { width: 100%; font-size: 15px; border: 1.5px solid var(--border2); border-radius: var(--r); padding: 12px 14px; background: var(--bg); color: var(--text); font-family: inherit; }
+.station-input:focus { outline: none; border-color: var(--info); background: var(--surface); }
+.station-input.found { border-color: var(--ok-bd); background: var(--ok-bg); }
+.station-input.notfound { border-color: var(--ng-bd); }
+
+/* サジェスト */
+.suggest-list { position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border: 1px solid var(--border2); border-top: none; border-radius: 0 0 var(--r) var(--r); max-height: 220px; overflow-y: auto; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,.1); }
+.suggest-item { padding: 10px 14px; cursor: pointer; font-size: 13px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+.suggest-item:hover, .suggest-item.active { background: var(--info-bg); }
+.suggest-item:last-child { border-bottom: none; }
+.suggest-line { font-size: 11px; color: var(--text3); }
+
+/* 選択済み */
+.selected-station { display: flex; align-items: center; gap: 8px; margin-top: 8px; background: var(--ok-bg); border: 1px solid var(--ok-bd); border-radius: 6px; padding: 8px 12px; font-size: 13px; color: var(--ok); }
+.selected-station .line-name { font-size: 11px; color: var(--text2); margin-left: auto; }
+.clear-btn { font-size: 12px; cursor: pointer; color: var(--text3); padding: 2px 6px; border: 1px solid var(--border2); border-radius: 4px; background: var(--surface); font-family: inherit; }
+.clear-btn:hover { background: var(--bg); }
+
+/* 判定ボタン */
+.judge-btn { width: 100%; padding: 13px; background: var(--text); color: #fff; border: none; border-radius: var(--r); font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; margin-top: 14px; transition: opacity .15s; }
+.judge-btn:hover { opacity: .85; }
+.judge-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+/* 結果カード */
+.results { display: flex; flex-direction: column; gap: 12px; }
+.result-card { background: var(--surface); border-radius: var(--r); padding: 16px 18px; border: 1.5px solid; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.result-card.ok { border-color: var(--ok-bd); background: var(--ok-bg); }
+.result-card.trip { border-color: var(--warn-bd); background: var(--warn-bg); }
+.result-card.ng { border-color: var(--ng-bd); background: var(--ng-bg); }
+.result-card.info { border-color: var(--info-bd); background: var(--info-bg); }
+
+.result-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.result-company { font-size: 15px; font-weight: 700; }
+.result-area { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+.status-pill { font-size: 12px; font-weight: 600; padding: 5px 14px; border-radius: 20px; color: #fff; white-space: nowrap; flex-shrink: 0; }
+.pill-ok { background: #2d6d0e; }
+.pill-trip { background: #8a5a00; }
+.pill-ng { background: #9b2a2a; }
+.pill-info { background: #1a5fa0; }
+
+.result-detail { font-size: 13px; color: var(--text2); line-height: 1.7; }
+.result-detail .highlight { font-weight: 600; color: var(--text); }
+.result-station-found { display: inline-flex; align-items: center; gap: 5px; background: var(--ok-bg); border: 1px solid var(--ok-bd); border-radius: 20px; padding: 3px 10px; font-size: 12px; color: var(--ok); margin-top: 6px; }
+
+/* エリア別結果 */
+.area-results { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.area-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 6px; background: rgba(255,255,255,.6); border: 1px solid rgba(0,0,0,.06); }
+.area-name { font-size: 13px; font-weight: 500; min-width: 80px; }
+.area-status { font-size: 12px; font-weight: 600; }
+.area-desc { font-size: 12px; color: var(--text2); flex: 1; }
+.s-ok { color: var(--ok); }
+.s-trip { color: var(--warn); }
+.s-ng { color: var(--ng); }
+.s-info { color: var(--info); }
+
+/* ヒント */
+.hint { font-size: 12px; color: var(--text3); margin-top: 8px; text-align: center; }
+.loading { text-align: center; color: var(--text3); padding: 24px; font-size: 13px; }
+
+/* データ統計 */
+.stats { display: flex; gap: 10px; margin-top: 14px; }
+.stat { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; text-align: center; }
+.stat-n { font-size: 18px; font-weight: 600; }
+.stat-l { font-size: 11px; color: var(--text3); }
+
+/* レスポンシブ */
+@media (max-width: 480px) {
+  .result-header { flex-direction: column; }
+  .stats { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hd">
+    <h1>🚉 通勤可否チェッカー</h1>
+    <p>候補者の最寄り駅を入力して、各企業への通勤可否を確認</p>
+  </div>
+
+  <div class="search-card">
+    <h2>📍 候補者の最寄り駅を入力</h2>
+    <div class="input-wrap">
+      <input type="text" class="station-input" id="stationInput"
+        placeholder="駅名を入力（例：千種、渋谷、岡崎...）"
+        autocomplete="off"
+        oninput="onInput(this.value)"
+        onkeydown="onKeyDown(event)">
+      <div class="suggest-list" id="suggestList" style="display:none"></div>
+    </div>
+    <div id="selectedStation" style="display:none"></div>
+    <div id="stats" class="stats" style="display:none">
+      <div class="stat"><div class="stat-n" id="statChubu">-</div><div class="stat-l">中部エリア駅数</div></div>
+      <div class="stat"><div class="stat-n" id="statShutoken">-</div><div class="stat-l">首都圏エリア駅数</div></div>
+      <div class="stat"><div class="stat-n" id="statTotal">-</div><div class="stat-l">登録総駅数</div></div>
+    </div>
+    <button class="judge-btn" id="judgeBtn" onclick="judge()" disabled>🔍 通勤可否を判定する</button>
+    <p class="hint">※駅名マスタは株式会社ワールドコーポレーションの採用条件に基づいています</p>
+  </div>
+
+  <div id="results" class="results"></div>
+
+</div>
+
+<script>
+let wcData = null;
+let selectedStation = null;
+let suggestIdx = -1;
+let currentSuggests = [];
+
+// データ読み込み
+fetch('./wc_data.json')
+  .then(r => r.json())
+  .then(data => {
+    wcData = data;
+    const chubuCount = data.flatStations.filter(s => s.area === 'chubu').length;
+    const shutokenCount = data.flatStations.filter(s => s.area === 'kanto').length;
+    document.getElementById('statChubu').textContent = chubuCount.toLocaleString();
+    document.getElementById('statShutoken').textContent = shutokenCount.toLocaleString();
+    document.getElementById('statTotal').textContent = data.flatStations.length.toLocaleString();
+    document.getElementById('stats').style.display = 'flex';
+    document.getElementById('stationInput').placeholder = '駅名を入力（例：千種、渋谷、岡崎...）';
+  })
+  .catch(() => {
+    document.getElementById('results').innerHTML = '<div class="loading">⚠️ データ読み込みに失敗しました</div>';
+  });
+
+function onInput(val) {
+  selectedStation = null;
+  document.getElementById('selectedStation').style.display = 'none';
+  document.getElementById('judgeBtn').disabled = true;
+  document.getElementById('stationInput').classList.remove('found', 'notfound');
+
+  if (!val.trim() || !wcData) {
+    hideSuggest();
+    return;
+  }
+
+  const q = val.trim();
+  const matches = wcData.flatStations.filter(s =>
+    s.station.includes(q) || s.station.startsWith(q)
+  ).slice(0, 12);
+
+  // 重複除去（同じ駅名・同じエリア）
+  const seen = new Set();
+  const unique = matches.filter(m => {
+    const key = m.station + '_' + m.area;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  currentSuggests = unique;
+  suggestIdx = -1;
+  renderSuggest(unique);
+}
+
+function renderSuggest(items) {
+  const list = document.getElementById('suggestList');
+  if (!items.length) { hideSuggest(); return; }
+  list.innerHTML = items.map((s, i) => `
+    <div class="suggest-item" data-idx="${i}" onclick="selectStation(${i})">
+      <span>${s.station}</span>
+      <span class="suggest-line">${s.line}（${s.area === 'chubu' ? '中部' : '首都圏'}）</span>
+    </div>
+  `).join('');
+  list.style.display = 'block';
+}
+
+function hideSuggest() {
+  document.getElementById('suggestList').style.display = 'none';
+  currentSuggests = [];
+  suggestIdx = -1;
+}
+
+function selectStation(idx) {
+  const s = currentSuggests[idx];
+  if (!s) return;
+  selectedStation = s;
+  document.getElementById('stationInput').value = s.station;
+  document.getElementById('stationInput').classList.add('found');
+  hideSuggest();
+
+  document.getElementById('selectedStation').style.display = 'flex';
+  document.getElementById('selectedStation').innerHTML = `
+    <span>✅ ${s.station}</span>
+    <span class="line-name">${s.line}（${s.area === 'chubu' ? '中部' : '首都圏'}エリア）</span>
+    <button class="clear-btn" onclick="clearStation()">クリア</button>
+  `;
+  document.getElementById('judgeBtn').disabled = false;
+}
+
+function clearStation() {
+  selectedStation = null;
+  document.getElementById('stationInput').value = '';
+  document.getElementById('stationInput').classList.remove('found', 'notfound');
+  document.getElementById('selectedStation').style.display = 'none';
+  document.getElementById('judgeBtn').disabled = true;
+  document.getElementById('results').innerHTML = '';
+}
+
+function onKeyDown(e) {
+  const list = document.getElementById('suggestList');
+  if (list.style.display === 'none') return;
+  if (e.key === 'ArrowDown') {
+    suggestIdx = Math.min(suggestIdx + 1, currentSuggests.length - 1);
+    updateSuggestActive();
+    e.preventDefault();
+  } else if (e.key === 'ArrowUp') {
+    suggestIdx = Math.max(suggestIdx - 1, -1);
+    updateSuggestActive();
+    e.preventDefault();
+  } else if (e.key === 'Enter') {
+    if (suggestIdx >= 0) selectStation(suggestIdx);
+    else if (currentSuggests.length === 1) selectStation(0);
+    e.preventDefault();
+  } else if (e.key === 'Escape') {
+    hideSuggest();
+  }
+}
+
+function updateSuggestActive() {
+  document.querySelectorAll('.suggest-item').forEach((el, i) => {
+    el.classList.toggle('active', i === suggestIdx);
+  });
+}
+
+// 外クリックでサジェスト閉じる
+document.addEventListener('click', e => {
+  if (!e.target.closest('.input-wrap')) hideSuggest();
+});
+
+function judge() {
+  if (!selectedStation || !wcData) return;
+  const results = document.getElementById('results');
+  results.innerHTML = '';
+
+  wcData.companies.forEach(company => {
+    const card = document.createElement('div');
+    card.className = 'result-card info';
+
+    const areaResults = judgeCompanyAreas(company, selectedStation);
+    const html = renderCompanyResult(company, selectedStation, areaResults);
+    card.innerHTML = html;
+    results.appendChild(card);
+  });
+}
+
+function judgeCompanyAreas(company, station) {
+  const results = [];
+
+  Object.entries(company.areas).forEach(([key, area]) => {
+    let status, label, detail;
+
+    if (area.status === 'trip_only') {
+      status = 'trip';
+      label = '出張条件のみ';
+      detail = '通勤限定での採用は不可。出張対応可能な場合は推薦可。';
+    } else if (area.status === 'commute_ok') {
+      // 駅マスタで確認
+      if (key === 'chubu' && station.area === 'chubu') {
+        status = 'ok';
+        label = '通勤可';
+        detail = `${station.station}駅は${area.description}のOKエリアに含まれます。`;
+      } else if (key === 'kanto' && station.area === 'kanto') {
+        status = 'ok';
+        label = '通勤可';
+        detail = `${station.station}駅は${area.description}のOKエリアに含まれます。`;
+      } else if (key === 'hokkaido') {
+        status = 'ng';
+        label = '通勤不可';
+        detail = `通勤限定エリアは${area.description}のみです。`;
+      } else if (key === 'kansai') {
+        status = 'info';
+        label = '要確認';
+        detail = `${area.description}。候補者の居住地から確認が必要です。`;
+      } else {
+        status = 'ng';
+        label = '通勤不可';
+        detail = `${station.station}駅は${area.label}エリアの通勤OKエリア外です。`;
+      }
+    }
+
+    results.push({ key, area, status, label, detail });
+  });
+
+  return results;
+}
+
+function renderCompanyResult(company, station, areaResults) {
+  // 候補者の駅がOKなエリアを探す
+  const okAreas = areaResults.filter(r => r.status === 'ok');
+  const tripAreas = areaResults.filter(r => r.status === 'trip');
+
+  let overallStatus, overallLabel, overallPill;
+  if (okAreas.length > 0) {
+    overallStatus = 'ok';
+    overallLabel = `✅ 通勤可（${okAreas.map(r => r.area.label).join('・')}エリア）`;
+    overallPill = 'pill-ok';
+  } else if (tripAreas.length > 0) {
+    overallStatus = 'trip';
+    overallLabel = '🚗 出張条件なら推薦可';
+    overallPill = 'pill-trip';
+  } else {
+    overallStatus = 'ng';
+    overallLabel = '❌ 通勤不可';
+    overallPill = 'pill-ng';
+  }
+
+  // カードのクラスを更新
+  setTimeout(() => {
+    const cards = document.querySelectorAll('.result-card');
+    cards.forEach(c => {
+      c.classList.remove('ok', 'trip', 'ng', 'info');
+      c.classList.add(overallStatus);
+    });
+  }, 0);
+
+  const areaHTML = areaResults.map(r => `
+    <div class="area-row">
+      <span class="area-name">${r.area.label}</span>
+      <span class="area-status s-${r.status}">${r.status === 'ok' ? '✅ 通勤可' : r.status === 'trip' ? '🚗 出張可' : r.status === 'info' ? '❓ 要確認' : '❌ 不可'}</span>
+      <span class="area-desc">${r.detail}</span>
+    </div>
+  `).join('');
+
+  return `
+    <div class="result-header">
+      <div>
+        <div class="result-company">${esc(company.name)}</div>
+        <div class="result-area">最寄り駅：${esc(station.station)}（${esc(station.line)}）</div>
+      </div>
+      <div class="status-pill ${overallPill}">${overallLabel}</div>
+    </div>
+    <div class="area-results">${areaHTML}</div>
+  `;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
